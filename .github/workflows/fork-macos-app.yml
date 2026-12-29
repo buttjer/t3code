@@ -22,7 +22,9 @@ jobs:
   build:
     name: Build macOS arm64 app
     if: github.repository != 'pingdotgg/t3code'
-    runs-on: macos-15
+    # Free arm64 Macs often go unassigned (actions/runner-images#15291), so an
+    # Intel Mac cross-builds the app and only the launch check waits for one.
+    runs-on: macos-15-intel
     timeout-minutes: 60
     env:
       RUST_TARGET: aarch64-apple-darwin
@@ -93,7 +95,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: vp run dist:desktop:artifact --platform mac --target dmg --arch arm64 --build-version "$VERSION" --skip-build --verbose
 
-      - name: Check links, updates and launch
+      - name: Check links, updates and signature
         run: |
           set -euo pipefail
           mount="$RUNNER_TEMP/app-dmg"
@@ -115,17 +117,7 @@ jobs:
             exit 1
           fi
           codesign --verify --deep --strict "$app"
-          node scripts/smoke-desktop-app.ts \
-            --artifacts-dir "$RUNNER_TEMP/launch-check" \
-            --executable "$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$plist")"
-
-      - name: Upload launch check output
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: launch-check
-          path: ${{ runner.temp }}/launch-check
-          if-no-files-found: ignore
+          lipo -archs "$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$plist")" | grep -qx arm64
 
       - name: Upload app
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -135,3 +127,56 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+
+  launch:
+    name: Launch on Apple Silicon
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        env:
+          CHECKOUT_REF: ${{ github.sha }}
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "$CHECKOUT_REF"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git checkout --detach FETCH_HEAD
+
+      - name: Setup Vite+
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+        with:
+          node-version-file: package.json
+          cache: true
+          run-install: false
+
+      - name: Install dependencies
+        run: vp install --filter=@t3tools/scripts...
+
+      - name: Download app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: T3-Code-macos-arm64
+          path: release
+
+      - name: Open the app and a thread
+        run: |
+          set -euo pipefail
+          mount="$RUNNER_TEMP/app-dmg"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$(ls release/*.dmg)"
+          trap 'hdiutil detach "$mount" -force >/dev/null || true' EXIT
+          app="$(ls -d "$mount"/*.app)"
+          node scripts/smoke-desktop-app.ts \
+            --artifacts-dir "$RUNNER_TEMP/launch-check" \
+            --executable "$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")"
+
+      - name: Upload launch check output
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: launch-check
+          path: ${{ runner.temp }}/launch-check
+          if-no-files-found: ignore
