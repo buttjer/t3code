@@ -33,6 +33,7 @@ import { navigateHistory } from "../navigationHistory";
 import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { cn, isMacPlatform } from "../lib/utils";
+import { useEnvironmentIdentities } from "../state/environments";
 import { readPagePanelRef } from "../state/pagePanel";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { useClientSettings, useEnvironmentIdentificationMode } from "../hooks/useSettings";
@@ -455,7 +456,12 @@ export function AppSidebarLayout({
   const viewportWidth = useSyncExternalStore(subscribeToViewportWidth, readViewportWidth);
   const [brandWidth, setBrandWidth] = useState(0);
   const interfaceFontSize = useClientSettings((settings) => settings.fontSizeInterface);
-  const sidebarMinimumWidth = resolveThreadSidebarMinimumWidth(brandWidth, interfaceFontSize);
+  const showsEnvironmentRail = useEnvironmentIdentities().length > 1;
+  const sidebarMinimumWidth = resolveThreadSidebarMinimumWidth(
+    brandWidth,
+    interfaceFontSize,
+    showsEnvironmentRail,
+  );
   const sidebarMaximumWidth = resolveThreadSidebarMaximumWidth(viewportWidth, sidebarMinimumWidth);
   const resetSidebarWidth = () => {
     try {

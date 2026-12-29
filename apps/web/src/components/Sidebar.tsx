@@ -276,6 +276,7 @@ import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrom
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
+import { SidebarEnvironmentRail } from "./sidebar/SidebarEnvironmentRail";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
 import {
@@ -3846,6 +3847,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               ? "min-h-[calc(100%+1.5rem)]"
               : "min-h-[calc(100%+3rem)]"),
         )}
+        rail={
+          environments.length > 1 ? (
+            <SidebarEnvironmentRail
+              environments={environments}
+              excludedEnvironmentIds={excludedEnvironmentIds}
+              machineByEnvironmentId={environmentMachineById}
+              threads={allThreads}
+              delegatedUnderParent={delegatedUnderParent}
+              onChange={changeEnvironmentFilter}
+            />
+          ) : null
+        }
         fixedHeader={
           <SidebarGroup
             className="z-[1]"

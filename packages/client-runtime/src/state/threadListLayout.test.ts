@@ -9,6 +9,7 @@ import { threadGroupEditTargets } from "./threadGroups.ts";
 import { sortActiveThreadsByOrderKey } from "./threadSort.ts";
 // Import through the same entry as the apps so threadList.ts initializes before threadListLayout.ts.
 import {
+  countWaitingThreadsByEnvironment,
   buildThreadListItems,
   buildThreadListRowItems,
   changeThreadSwipe,
@@ -18,6 +19,7 @@ import {
   resolveThreadGroupHeadingAction,
   resolveThreadSwipeButtons,
   threadGroupHeadingsEqual,
+  toggleSoloEnvironment,
   threadListRowsAreEqual,
   threadTitleActions,
   type ThreadListItem,
@@ -81,6 +83,63 @@ it("swaps Snooze into full swipe without promoting the second button when snooze
   });
   const wake = { primary: "unsnooze", secondary: null } as const;
   expect(resolveThreadSwipeButtons(wake, swipes, active!, true, true)).toEqual(wake);
+});
+
+it("counts the listed threads that wait on the user in each environment", () => {
+  const studio = EnvironmentId.make("studio");
+  const idle = {
+    ...active!,
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    runtime: null,
+    latestRun: null,
+    snoozedUntil: null,
+    lastVisitedAt: NOW,
+  };
+  const asking = { ...idle, hasPendingUserInput: true };
+  const later = "2026-06-03T00:00:00.000Z";
+  const threads = [
+    idle,
+    asking,
+    { ...asking, id: ThreadId.make("approval"), environmentId: studio, hasPendingApprovals: true },
+    { ...asking, id: ThreadId.make("settled"), settledOverride: "settled" as const },
+    { ...asking, id: ThreadId.make("archived"), archivedAt: NOW },
+    { ...idle, id: ThreadId.make("snoozed"), snoozedAt: NOW, snoozedUntil: later },
+    {
+      ...idle,
+      id: ThreadId.make("woke"),
+      environmentId: studio,
+      snoozedAt: "2026-06-01T00:00:00.000Z",
+      snoozedUntil: "2026-06-01T12:00:00.000Z",
+      lastVisitedAt: "2026-06-01T00:00:00.000Z",
+    },
+  ].map((thread, index) => (index === 1 ? { ...thread, id: ThreadId.make("asking") } : thread));
+  expect(
+    countWaitingThreadsByEnvironment(threads, { now: NOW, delegatedUnderParent: new Set() }),
+  ).toEqual(
+    new Map([
+      [active!.environmentId, 1],
+      [studio, 2],
+    ]),
+  );
+});
+
+it("solos an environment from any filter and shows all again on the second click", () => {
+  const [laptop, studio, server] = ["laptop", "studio", "server"].map((id) =>
+    EnvironmentId.make(id),
+  ) as [EnvironmentId, EnvironmentId, EnvironmentId];
+  const removed = EnvironmentId.make("removed");
+  const toggle = (excluded: EnvironmentId[], environmentId = studio) => [
+    ...toggleSoloEnvironment({
+      environmentIds: [laptop, studio, server],
+      excludedEnvironmentIds: new Set(excluded),
+      environmentId,
+    }),
+  ];
+  expect(toggle([])).toEqual([laptop, server]);
+  expect(toggle([laptop])).toEqual([laptop, server]);
+  expect(toggle([studio, removed])).toEqual([removed, laptop, server]);
+  expect(toggle([laptop, server, removed])).toEqual([]);
 });
 
 describe("buildThreadListItems", () => {

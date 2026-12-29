@@ -6,6 +6,8 @@ Use a separate thread for each task. Choose **New worktree** when a task needs i
 
 On web and desktop, open **Projects** beside Search. If you have multiple environments, expand **All environments** and uncheck the ones you want to hide. This also hides their drafts and search results. Check **All environments** to show everything again.
 
+With multiple environments, a column of machine icons also appears beside the thread list. Click an icon to see only that environment, and click it again to show everything. The number on an icon counts its threads that need you: a question, an approval, a failure, or a result you haven't opened. It keeps counting while the environment is hidden. To change an icon, open **Settings → Environments**.
+
 The app remembers your choices on this device. New environments appear by default. If you hide the last environment that contains your selected project, the filter switches to **All projects**. If you uncheck every environment, the app remembers the project and restores it when you select an environment that contains it.
 
 ## Start a thread

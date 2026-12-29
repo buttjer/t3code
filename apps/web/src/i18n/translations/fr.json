@@ -12208,6 +12208,7 @@
   "59e2cb8caa77614c": ["Compté une seule fois pour les environnements qui partagent un répertoire de transcriptions : ", ["sources"]],
   "5758f87ffa26c1a3": [["count", "plural", { "one": [["count"], " environnement"], "other": [["count"], " environnements"] }]],
   "6595ad358d877e28": "Filtrer les environnements",
+  "097f55807958b9cf": [["count", "plural", { "one": [["name"], ": ", ["count"], " fil vous attend"], "other": [["name"], ": ", ["count"], " fils vous attendent"] }]],
   "05df841368f3c7ec": "Certains environnements n’ont pas pu signaler leur utilisation",
   "d66fb5526257009b": "Analyse…",
   "9e0cde6ba449c59f": "Prêt",

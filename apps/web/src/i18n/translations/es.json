@@ -12151,6 +12151,7 @@
   "59e2cb8caa77614c": ["Contado una sola vez entre los entornos que comparten un directorio de transcripciones: ", ["sources"]],
   "5758f87ffa26c1a3": [["count", "plural", { "one": [["count"], " entorno"], "other": [["count"], " entornos"] }]],
   "6595ad358d877e28": "Filtrar entornos",
+  "097f55807958b9cf": [["count", "plural", { "one": [["name"], ": ", ["count"], " hilo te necesita"], "other": [["name"], ": ", ["count"], " hilos te necesitan"] }]],
   "05df841368f3c7ec": "Algunos entornos no pudieron informar del uso",
   "d66fb5526257009b": "Escaneando…",
   "9e0cde6ba449c59f": "Listo",

@@ -524,6 +524,47 @@ export function resolveProjectFolderDot(
   return hasFailed ? "failed" : hasWorking ? "working" : hasUnread ? "unread" : null;
 }
 
+/**
+ * Listed threads that wait on the user, by environment: the folder dot's attention, failed and
+ * unread states, plus an unseen wake. Snoozed and settled threads were set aside, so they never count.
+ */
+export function countWaitingThreadsByEnvironment(
+  threads: ReadonlyArray<EnvironmentThreadShell>,
+  options: { readonly now: string; readonly delegatedUnderParent: ReadonlySet<string> },
+): ReadonlyMap<EnvironmentId, number> {
+  const counts = new Map<EnvironmentId, number>();
+  const listed = filterVisibleThreadListThreads(threads, {
+    delegatedUnderParent: options.delegatedUnderParent,
+  });
+  for (const thread of listed) {
+    if (thread.settledOverride === "settled" || effectiveSnoozed(thread, options)) continue;
+    const dot = resolveProjectFolderDot([thread]);
+    if (dot === "working") continue;
+    if (dot === null && resolveThreadListWokeAt(thread, options) === null) continue;
+    counts.set(thread.environmentId, (counts.get(thread.environmentId) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/**
+ * The filter after a click in the environment rail: show only that environment, or every
+ * environment when it already is the only one shown.
+ */
+export function toggleSoloEnvironment(input: {
+  readonly environmentIds: ReadonlyArray<EnvironmentId>;
+  readonly excludedEnvironmentIds: ReadonlySet<EnvironmentId>;
+  readonly environmentId: EnvironmentId;
+}): ReadonlySet<EnvironmentId> {
+  const { environmentIds, excludedEnvironmentIds, environmentId } = input;
+  const isSolo = environmentIds.every(
+    (id) => excludedEnvironmentIds.has(id) === (id !== environmentId),
+  );
+  if (isSolo) return new Set();
+  const excluded = new Set([...excludedEnvironmentIds, ...environmentIds]);
+  excluded.delete(environmentId);
+  return excluded;
+}
+
 /** Group active threads into boring-mode project folders and slice each folder's preview. */
 function buildProjectFolderSections(input: {
   readonly projectFolders: ThreadListProjectFolders;

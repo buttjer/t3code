@@ -198,9 +198,19 @@ it("hides and restores an environment's threads and drafts from the project pick
   const remoteThread = screen.getByText("Thread 1").first();
   await expect.element(draft).toBeInTheDocument();
   await expect.element(remoteThread).toBeInTheDocument();
+  const rail = screen.getByRole("group", { name: "Filter environments" });
+  const railStudio = rail.getByRole("button", { name: "Studio" });
+  await railStudio.click();
+  await expect.element(screen.getByText("Thread 0").first()).not.toBeInTheDocument();
+  await expect.element(railStudio).toHaveAttribute("aria-pressed", "true");
+  await railStudio.click();
+  await expect.element(screen.getByText("Thread 0").first()).toBeInTheDocument();
   await screen.getByRole("combobox", { name: "Projects", exact: true }).click();
-  await page.getByRole("button", { name: "All environments" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "All environments" }).click();
   await page.getByRole("checkbox", { name: "Studio" }).click();
+  await expect
+    .element(rail.getByRole("button", { name: "Laptop" }))
+    .toHaveAttribute("aria-pressed", "true");
   await expect.element(screen.getByText("Thread 0").first()).toBeInTheDocument();
   await expect.element(remoteThread).not.toBeInTheDocument();
   await expect.element(draft).not.toBeInTheDocument();
