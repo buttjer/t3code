@@ -1,0 +1,135 @@
+name: Fork macOS App
+
+# Builds an unsigned Apple Silicon app from a fork, where the release workflows
+# cannot run: they need Blacksmith runners and Apple signing secrets. The
+# preview version leaves out the update feed, so the app never replaces itself
+# with an upstream release.
+
+on:
+  push:
+    branches:
+      - feat/environment-rail
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-macos-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build macOS arm64 app
+    if: github.repository != 'pingdotgg/t3code'
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      RUST_TARGET: aarch64-apple-darwin
+    steps:
+      # actions/checkout fails on the orphaned gitlinks in the vendored .repos tree.
+      - name: Checkout
+        env:
+          CHECKOUT_REF: ${{ github.sha }}
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "$CHECKOUT_REF"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git checkout --detach FETCH_HEAD
+
+      - name: Setup Vite+
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
+        with:
+          node-version-file: package.json
+          cache: true
+          run-install: false
+
+      - name: Install dependencies
+        run: vp install --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/scripts...
+
+      - name: Cache resource monitor
+        id: resource_monitor_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native/resource-monitor/target/${{ env.RUST_TARGET }}/release/t3-resource-monitor
+          key: resource-monitor-${{ env.RUST_TARGET }}-${{ hashFiles('.cargo/config.toml', 'native/resource-monitor/Cargo.lock', 'native/resource-monitor/Cargo.toml', 'native/resource-monitor/build.rs', 'native/resource-monitor/src/**') }}
+
+      - name: Setup Rust
+        if: steps.resource_monitor_cache.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          targets: ${{ env.RUST_TARGET }}
+
+      - name: Build resource monitor
+        if: steps.resource_monitor_cache.outputs.cache-hit != 'true'
+        run: cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target "$RUST_TARGET"
+
+      - name: Set preview version
+        id: version
+        run: |
+          set -euo pipefail
+          base="$(node -p "require('./apps/desktop/package.json').version")"
+          version="$base-preview.$(date -u +%Y%m%d).$GITHUB_RUN_NUMBER"
+          node scripts/update-release-package-versions.ts "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Use the public T3 Connect configuration
+        run: cp .env.example .env
+
+      - name: Build JS bundle
+        env:
+          T3CODE_TELEMETRY_CHANNEL: dev
+        run: vp run build:desktop:bundle
+
+      - name: Package app
+        env:
+          T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: true
+          VERSION: ${{ steps.version.outputs.version }}
+        run: vp run dist:desktop:artifact --platform mac --target dmg --arch arm64 --build-version "$VERSION" --skip-build --verbose
+
+      - name: Check links, updates and launch
+        run: |
+          set -euo pipefail
+          mount="$RUNNER_TEMP/app-dmg"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$(ls release/*.dmg)"
+          trap 'hdiutil detach "$mount" -force >/dev/null || true' EXIT
+          app="$(ls -d "$mount"/*.app)"
+          plist="$app/Contents/Info.plist"
+          {
+            echo "- App: $(basename "$app")"
+            echo "- Bundle id: $(plutil -extract CFBundleIdentifier raw "$plist")"
+            echo "- Version: $(plutil -extract CFBundleShortVersionString raw "$plist")"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if ! plutil -extract CFBundleURLTypes json -o - "$plist" | grep -q '"t3code"'; then
+            echo "::error::The app does not register the t3code:// scheme."
+            exit 1
+          fi
+          if [[ -e "$app/Contents/Resources/app-update.yml" ]]; then
+            echo "::error::The app has an update feed and could replace itself with an upstream release."
+            exit 1
+          fi
+          codesign --verify --deep --strict "$app"
+          node scripts/smoke-desktop-app.ts \
+            --artifacts-dir "$RUNNER_TEMP/launch-check" \
+            --executable "$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$plist")"
+
+      - name: Upload launch check output
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: launch-check
+          path: ${{ runner.temp }}/launch-check
+          if-no-files-found: ignore
+
+      - name: Upload app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: T3-Code-macos-arm64
+          path: release/*.dmg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
